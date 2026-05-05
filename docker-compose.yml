@@ -1,0 +1,136 @@
+services:
+
+  mysql:
+    image: mysql:8.0
+    container_name: atividade-backend-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+    expose:
+      - "3306"
+    volumes:
+      - ./docker/database/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - db_data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: meu-rabbitmq
+    ports:
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  product-service:
+    user: "1001:1001"
+    build:
+      context: ./product-service
+      dockerfile: ../docker/backend/product-service/Dockerfile
+    container_name: atividade-backend-product
+    volumes:
+      - ./product-service:/var/www/html
+    expose:
+      - "9000"
+    ports:
+      - "9000:3000"
+    depends_on:
+      - mysql
+    environment:
+      RABBITMQ_HOST: ${RABBITMQ_HOST}
+      RABBITMQ_PORT: ${RABBITMQ_PORT}
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: "/"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${RABBITMQ_HOST}:${RABBITMQ_PORT}
+      DATABASE_URL: mysql2://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_DATABASE_PRODUCT}
+      RAILS_ENV: development
+
+  client-service:
+    user: "1001:1001"
+    build:
+      context: ./client-service
+      dockerfile: ../docker/backend/client-service/Dockerfile
+    container_name: atividade-backend-client
+    volumes:
+      - ./client-service:/var/www/html
+    expose:
+      - "9000"
+    depends_on:
+      - mysql
+    environment:
+      DB_CONNECTION: ${DB_CONNECTION}
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_DATABASE: ${DB_DATABASE_CLIENT}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      QUEUE_CONNECTION: rabbitmq
+
+      RABBITMQ_HOST: ${RABBITMQ_HOST}
+      RABBITMQ_PORT: ${RABBITMQ_PORT}
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: "/"
+
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE_CLIENT}
+
+  transaction-service:
+    user: "1001:1001"
+    build:
+      context: ./transaction-service
+      dockerfile: ../docker/backend/transaction-service/Dockerfile
+    container_name: atividade-backend-transaction
+    expose:
+      - "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mysql
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_DATABASE_TRANSACTION}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    restart: on-failure
+
+  nginx:
+    image: nginx:alpine
+    container_name: atividade-backend-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./client-service:/var/www/html
+      - ./docker/nginx/:/etc/nginx/conf.d/
+    depends_on:
+      - client-service
+
+  web:
+    user: "1001:1001"
+    build:
+      context: ./web
+      dockerfile: ../docker/frontend/Dockerfile
+    container_name: atividade-backend-web
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+      - /etc/passwd:/etc/passwd:ro web
+    environment:
+      npm_config_cache: /tmp/.npm
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      INTERNAL_API_URL: ${INTERNAL_API_URL}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - product-service
+      - client-service
+      - transaction-service
+
+volumes:
+  db_data:
+  rabbitmq_data:
+
