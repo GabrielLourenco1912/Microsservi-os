@@ -29,8 +29,8 @@
     <circle cx="256" cy="408" r="24" /> <!-- Node Inferior -->
     <circle cx="136" cy="340" r="24" /> <!-- Node Inferior Esquerdo -->
     <circle cx="136" cy="204" r="24" /> <!-- Node Esquerdo -->
-    
+
     <!-- Core Central (Front-end em Next.js centralizando tudo) -->
-    <circle cx="256" cy="272" r="34" /> 
+    <circle cx="256" cy="272" r="34" />
   </g>
 </svg>
